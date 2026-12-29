@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<section class="signin">
+<div class="intro">{{brand()}}
+<div><span class="eyebrow">TEAM WORKSPACE</span><h1>One place for <br>every version.</h1>
+<p>Share files with your team and decide who can read them.</p></div>
+<img class="art" src="{{url_for('static',filename='folder.svg')}}" alt="">
+</div>
+<div class="credentials">
+<h2>Sign in</h2><p class="sub">{{'Use the accounts printed in your local terminal.' if offline else 'Use your assigned workspace account.'}}</p>
+{% if error %}<p class="alert" role="alert">{{error}}</p>{% endif %}
+<form action="/login" method="post">{{token()}}
+<label for="login">Username</label><input id="login" name="login" autocomplete="username" maxlength="80" required autofocus>
+<label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
+<button class="primary">Sign in {{icon('arrow')}}</button></form>
+<p class="hint">{{icon('lock')}}Sessions expire after 30 minutes.</p></div>
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="heading"><div><span class="eyebrow">WORKSPACE</span><h1>Documents</h1></div>
+<button class="primary" popovertarget="new">{{icon('plus')}}Upload file</button></section>
+<section popover id="new" class="panel"><button class="close" aria-label="Close" popovertarget="new">×</button><h2>Upload a document</h2>{{uploadbox()}}</section>
+<div class="tools">
+<nav aria-label="Document filters">{% for k,label in [('all','All files'),('mine','My files'),('shared','Shared with me')] %}<a href="{{url_for('dashboard',scope=k,q=q)}}" {% if scope==k %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}</nav>
+<form class="search" method="get" action="/"><input type="hidden" name="scope" value="{{scope}}"><button aria-label="Search">{{icon('search')}}</button><input type="search" aria-label="Search documents" name="q" value="{{q}}" maxlength="120" placeholder="Search by title or filename">{% if q %}<a href="/?scope={{scope}}" aria-label="Clear search">×</a>{% endif %}</form>
+</div>
+<div class="panel list">
+{% if docs %}
+<div class="line labels"><span>Document</span><span>Access</span><span>Updated · UTC</span><span>Size</span><span></span></div>
+{% for m in docs %}
+<a class="line row" href="{{url_for('detail',d=m.doc_id)}}">
+<div class="pair">{{filetile(m.filename)}}<div><strong>{{m.title}}</strong><small>Version {{m.current_version}}{% if m.filename!=m.title %} · {{m.filename}}{% endif %}</small></div></div>
+<div>{% if m.owner_id==g.user.user_id %}<span class="tag">Owner</span>{% else %}<span class="tag read">Read only</span>{% endif %}</div>
+<span>{{m.updated[:10]}} · {{m.updated[11:16]}}</span><span>{{m.size|file_size}}</span>{{icon('arrow')}}
+</a>
+{% endfor %}
+<div class="pager"><span>{{count}} document{{'s' if count!=1}} · Page {{page}} of {{pages}}</span>
+{% if page>1 %}<a class="light" href="{{url_for('dashboard',scope=scope,q=q,page=page-1)}}">Previous</a>{% endif %}
+{% if page<pages %}<a class="light" href="{{url_for('dashboard',scope=scope,q=q,page=page+1)}}">Next</a>{% endif %}</div>
+{% else %}
+<div class="empty"><img src="{{url_for('static',filename='folder.svg')}}" alt=""><h2>{{'No matching documents' if q else 'No files shared with you yet' if scope=='shared' else 'Your workspace is ready'}}</h2>
+<p>{{'Try a different title or filename.' if q else 'Files shared by another account will appear here.' if scope=='shared' else 'Upload your first file to start a version history.'}}</p></div>
+{% endif %}
+</div>
+{% endblock %}

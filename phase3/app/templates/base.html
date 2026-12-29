@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Workspace{% endblock %} · CloudVault</title>
+<link rel="stylesheet" href="{{url_for('static',filename='vault.css')}}">
+<link rel="icon" href="{{url_for('static',filename='mark.svg')}}">
+</head>
+{% macro token() %}<input type="hidden" name="csrf" value="{{csrf()}}">{% endmacro %}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="{{url_for('static',filename='icons.svg')}}#{{name}}"></use></svg>{% endmacro %}
+{% macro brand() %}<a class="brand" href="/"><img src="{{url_for('static',filename='mark.svg')}}" alt="">CloudVault</a>{% endmacro %}
+{% macro filetile(name) %}{% set ext=name.rsplit('.',1)[-1]|lower %}<span class="file {{ext}}">{{icon('file')}}<b>{{ext|upper}}</b></span>{% endmacro %}
+{% macro uploadbox(m=none) %}
+<form class="upload" method="post" action="/upload" enctype="multipart/form-data">{{token()}}
+{% if m %}<input type="hidden" name="doc" value="{{m.doc_id}}"><input type="hidden" name="rev" value="{{m.revision}}">{% endif %}
+<label for="file">Choose a file</label>
+<input type="file" name="file" id="file" accept=".txt,.pdf,.png,.jpg,.jpeg" required>
+<p class="sub">PDF, TXT, JPG or PNG · Up to 10 MiB · Synthetic files only</p>
+<button class="primary">{{ icon("upload") }}{{'Save new version' if m else 'Upload file'}}</button>
+</form>{% endmacro %}
+<body>
+{% if g.user %}
+<header><div class="bar">{{brand()}}<div class="user"><span class="avatar">{{g.user.name[0]}}</span><div>{{g.user.name}}<small>@{{g.user.login}}</small></div></div>
+<form action="/logout" method="post">{{token()}}<button class="light">{{icon('out')}}Sign out</button></form></div></header>
+{% endif %}
+<main>
+{% for msg in get_flashed_messages() %}<div role="status" class="success">{{icon('tick')}}{{msg}}</div>{% endfor %}
+{% block body %}{% endblock %}
+</main>
+<footer>{{icon('lock')}}Private workspace <span>·</span> {{'Local demo · Resets on exit' if offline else 'CloudVault · Sydney'}}</footer>
+</body></html>

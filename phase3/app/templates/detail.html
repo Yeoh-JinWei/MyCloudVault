@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{m.title}}{% endblock %}
+{% block body %}
+{% set path='/documents/'+m.doc_id %}
+<a class="back" href="/">← Documents</a>
+<section class="heading"><div class="pair">{{filetile(m.filename)}}<div><h1>{{m.title}}</h1><small>{{'Owner' if own else 'Read only'}} · Version {{m.current_version}} · {{m.size|file_size}}</small></div></div>
+<a class="primary" href="{{path}}/download/{{m.current_version}}">{{icon('download')}}Download</a></section>
+<div class="split">
+<section class="panel"><h2>Version history</h2>
+{% if own %}<details><summary>Upload new version</summary>{{uploadbox(m)}}</details>{% endif %}
+{% for v in history %}
+<article><div class="version"><strong>Version {{v.number}}</strong>{% if v.number==m.current_version %}<span class="tag read">Current</span>{% endif %}
+<a href="{{path}}/download/{{v.number}}" aria-label="Download version {{v.number}}" class="light">{{icon('download')}}</a></div>
+<p>{{v.filename}} · {{v.size|file_size}}</p><small>{{v.created[:10]}} · {{v.created[11:16]}} UTC</small>
+<details><summary>SHA-256 checksum</summary><code>{{v.sha256}}</code></details>
+{% if own and v.number!=m.current_version %}<form action="{{path}}/restore" method="post">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><input type="hidden" name="number" value="{{v.number}}"><button class="link">Restore version {{v.number}}</button></form>{% endif %}</article>
+{% endfor %}</section>
+<aside>{% if own %}
+<section class="panel"><h2>Share access</h2><p class="sub">Recipients can download any version. Only you can change this document.</p>
+<form method="post" action="{{path}}/share">{{token()}}<label for="recipient">Workspace username</label><div class="inline"><input id="recipient" name="recipient" placeholder="Username" maxlength="80" required><button class="primary">Share</button></div></form>
+{% for person in recipients %}<div class="version recipient"><strong>{{person.name}}</strong><form method="post" action="{{path}}/revoke">{{token()}}<input type="hidden" name="recipient" value="{{person.login}}"><button class="link">Revoke</button></form></div>{% endfor %}</section>
+<section class="panel"><h2>Manage</h2>
+<form method="post" action="{{path}}/rename">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><label for="title">Document title</label><input id="title" name="title" value="{{m.title}}" maxlength="100" required><button class="light">Save title</button></form>
+<details class="danger"><summary>Remove document</summary>
+<form method="post" action="{{path}}/delete">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><label><input type="checkbox" name="confirm" value="yes" required> Hide all versions from everyone. Recovery data is retained.</label><button class="light">Confirm removal</button></form></details></section>
+{% else %}<section class="panel"><h2>Read-only access</h2><p class="sub">You can download current and previous versions while the owner shares this document with you.</p></section>{% endif %}</aside>
+</div>{% endblock %}

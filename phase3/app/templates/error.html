@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block title %}Request {{code}}{% endblock %}
+{% block body %}
+<section class="panel problem"><span class="eyebrow">REQUEST {{code}}</span><h2>{{message}}</h2><p>Reference {{g.ref}}</p><a class="primary" href="/">{{'Back to documents' if g.user else 'Sign in'}}</a></section>
+{% endblock %}

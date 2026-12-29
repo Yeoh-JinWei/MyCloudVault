@@ -1,0 +1,4 @@
+identity.json
+__pycache__/
+*.log
+*.dpapi

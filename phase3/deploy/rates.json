@@ -1,0 +1,108 @@
+[
+  [
+    "EC2 t3.micro",
+    "AmazonEC2",
+    {
+      "instanceType": "t3.micro",
+      "operatingSystem": "Linux",
+      "tenancy": "Shared",
+      "preInstalledSw": "NA",
+      "capacitystatus": "Used",
+      "operation": "RunInstances"
+    },
+    0.0132,
+    1
+  ],
+  [
+    "gp3 storage",
+    "AmazonEC2",
+    {
+      "usagetype": "APS2-EBS:VolumeUsage.gp3"
+    },
+    0.096,
+    1
+  ],
+  [
+    "ALB hours",
+    "AWSELB",
+    {
+      "usagetype": "APS2-LoadBalancerUsage",
+      "operation": "LoadBalancing:Application"
+    },
+    0.0252,
+    1
+  ],
+  [
+    "ALB LCU",
+    "AWSELB",
+    {
+      "usagetype": "APS2-LCUUsage",
+      "operation": "LoadBalancing:Application"
+    },
+    0.008,
+    1
+  ],
+  [
+    "S3 Standard storage",
+    "AmazonS3",
+    {
+      "usagetype": "APS2-TimedStorage-ByteHrs"
+    },
+    0.025,
+    1
+  ],
+  [
+    "S3 Tier1 requests",
+    "AmazonS3",
+    {
+      "usagetype": "APS2-Requests-Tier1"
+    },
+    0.0055,
+    1000
+  ],
+  [
+    "S3 Tier2 requests",
+    "AmazonS3",
+    {
+      "usagetype": "APS2-Requests-Tier2"
+    },
+    0.00044,
+    1000
+  ],
+  [
+    "DynamoDB storage",
+    "AmazonDynamoDB",
+    {
+      "usagetype": "APS2-TimedStorage-ByteHrs"
+    },
+    0.285,
+    1
+  ],
+  [
+    "DynamoDB WRU",
+    "AmazonDynamoDB",
+    {
+      "usagetype": "APS2-WriteRequestUnits"
+    },
+    0.71,
+    1000000
+  ],
+  [
+    "DynamoDB RRU",
+    "AmazonDynamoDB",
+    {
+      "usagetype": "APS2-ReadRequestUnits"
+    },
+    0.1425,
+    1000000
+  ],
+  [
+    "In-use IPv4",
+    "AmazonVPC",
+    {
+      "usagetype": "APS2-PublicIPv4:InUseAddress"
+    },
+    0.005,
+    1
+  ]
+]
