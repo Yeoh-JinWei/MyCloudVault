@@ -1,6 +1,6 @@
-# CloudVault | Phase 3 test results
+# MyCloudVault workspace and AWS test results
 
-I ran the CloudVault trials from Windows on 29 December 2026 using AWS resources in Sydney. I tested how the application handled changes in demand, what users experienced during a failure and whether I could recover a shared document.
+I ran the original CloudVault trials from Windows on 29 December 2026 using AWS resources in Sydney. I tested how the application handled changes in demand, what users experienced during a failure and whether I could recover a shared document.
 
 ## What I tested
 
@@ -27,20 +27,23 @@ I restored the users, documents and shares tables to isolated copies using the s
 
 The recipient could download the restored document even though access had since been revoked in the original tables. Before switching to recovered data, I would check for later revocations and deletions to avoid restoring permissions that users should no longer have.
 
-## Run the local demo
+## Open MyCloudVault on this device
 
-1. Use Python 3.13 and Git Bash on Windows. From the repository root, run `bash phase3/start.sh --verify-only` to install the dependencies in a dedicated environment, run the emulator tests and build the release.
-2. Run `bash phase3/start.sh` and open http://127.0.0.1:5050 in two separate browser sessions. Use the temporary logins printed in the terminal and keep them off screen.
-3. Upload a synthetic document as the owner. Confirm that the second user cannot download it, grant read access and compare the downloaded file with the original. Revoke access and check that a fresh download fails.
-4. Stop the server with Ctrl+C. The emulator resets on restart.
+1. Open Git Bash in the phase3 directory and run `bash start.sh`. For tests without a server, run `bash start.sh --verify-only`.
+2. Open http://mycloudvault.localhost:5050 in Chrome. If needed, use http://127.0.0.1:5050. Use the same address throughout a session.
+3. Select **Create account** and enter one of the single-use invitation codes from your terminal. Choose a username and a unique password of 12 or more characters. Sign in. The other account can use the second invitation in a different browser profile. Never share the terminal, codes or passwords in project evidence.
+4. Upload a new document. Grant the second username read access, compare the downloaded file with the original and revoke access. A fresh request should fail. Upload another version and restore the first.
+5. Stop the process with Ctrl+C and restart with `bash start.sh`. Sign in again to check your saved documents. Existing accounts keep their passwords. Unused invitations change each time the app starts.
 
-## Code and deployment
+## Storage and release boundaries
 
-The Flask routes in `app/__init__.py` use `app/store.py` for access checks, versioning and storage. The templates in `deploy/data.json` and `deploy/compute.json` separate persistent data from temporary compute resources. The production archive built by `scripts/build.py` excludes the emulator.
+On Windows, account hashes, documents, versions and sharing records reside in `%LOCALAPPDATA%\MyCloudVault\workspace.sqlite3`. This database sits outside Git. Stopping the process does not remove saved documents. Removed documents remain stored but unavailable through the workspace. The database is not encrypted by the application. Protect the device and use non-confidential files. Back up the database with the server stopped. There is no password recovery service.
 
-The live AWS trials require private account settings and run records that are excluded from Git. Use the local launcher above for the demo. The live trial scripts can create billable resources.
+The local launcher binds to the loopback interface and uses app/disk.py. It does not connect to the AWS data store. Files from the earlier in-memory workspace must be downloaded before stopping the old process, then uploaded here. The existing EC2 entry point continues to use app/store.py with S3 and DynamoDB. Private invitations and the device database are excluded from the cloud build.
 
-The application archive used for these trials had the following SHA-256 digest.
+The original AWS results above refer to commit cd2f9b1. The revised interface changes the build digest. The previous cloud trial scripts are pinned to their original code and must not be repurposed for this release. This local update does not change the cloud deployment, DNS, certificate or access rules.
+
+The original application archive had the following SHA-256 digest.
 
 `0feaf14cb851e856d526bbff210161cddeb0ad69428ee500e117b1ea0b4fec76`
 

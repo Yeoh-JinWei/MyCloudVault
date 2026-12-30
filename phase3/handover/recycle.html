@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Recycle bin{% endblock %}
+{% block body %}
+<a class="back" href="/">← Documents</a>
+<section class="heading"><div><span class="eyebrow">WORKSPACE</span><h1>Recycle bin</h1><small>{{rows|length}} removed · {{total|file_size}} in current versions</small></div></section>
+<section class="panel bin">
+<h2>Restore files privately</h2>
+<p class="sub">Recovery checks the current file and restores its version history. Share it again to give someone access.</p>
+{% for m in rows %}
+<article class="line"><div class="pair">{{filetile(m.filename)}}<div><strong>{{m.title}}</strong><small>Removed {{m.updated|myt}} MYT · {{m.size|file_size}}</small></div></div>
+<form method="post" action="/bin/{{m.doc_id}}/recover">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><button class="light">Recover file</button></form></article>
+{% else %}<p>Your recycle bin is empty.</p>{% endfor %}
+</section>{% endblock %}

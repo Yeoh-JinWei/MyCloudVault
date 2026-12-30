@@ -8,12 +8,13 @@
 <img class="art" src="{{url_for('static',filename='folder.svg')}}" alt="">
 </div>
 <div class="credentials">
-<h2>Sign in</h2><p class="sub">{{'Use the accounts printed in your local terminal.' if offline else 'Use your assigned workspace account.'}}</p>
+<h2>Sign in</h2><p class="sub">Sign in to access your documents.</p>
 {% if error %}<p class="alert" role="alert">{{error}}</p>{% endif %}
 <form action="/login" method="post">{{token()}}
 <label for="login">Username</label><input id="login" name="login" autocomplete="username" maxlength="80" required autofocus>
 <label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
 <button class="primary">Sign in {{icon('arrow')}}</button></form>
+{% if can_join is defined and can_join() %}<a class="join-link" href="/join">Create account</a>{% endif %}
 <p class="hint">{{icon('lock')}}Sessions expire after 30 minutes.</p></div>
 </section>
 {% endblock %}

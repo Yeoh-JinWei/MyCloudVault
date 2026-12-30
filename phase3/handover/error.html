@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}{{heading}}{% endblock %}
+{% block body %}
+<section class="panel problem recovery" aria-labelledby="issue">
+<h1 id="issue">{{heading}}</h1><p role="alert">{{message}}</p>
+<div class="buttons"><a class="primary" href="{{href}}">{{label}}</a>
+{% if href!='/' and g.user %}<a class="light" href="/">Documents</a>{% endif %}</div>
+<small>Reference {{g.ref}} · HTTP {{code}}</small>
+</section>
+{% endblock %}

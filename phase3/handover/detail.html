@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}{{m.title}}{% endblock %}
+{% block body %}
+{% set path='/documents/'+m.doc_id %}
+<a class="back" href="/">← Documents</a>
+<section class="heading"><div class="pair">{{filetile(m.filename)}}<div><h1>{{m.title}}</h1><small>{{'Owner' if own else 'Read only'}} · Version {{m.current_version}} · {{m.size|file_size}}</small></div></div>
+<a class="primary" href="{{path}}/download/{{m.current_version}}">{{icon('download')}}Download</a></section>
+{% set url='/files/'~m.doc_id~'/'~m.current_version~'/preview' %}
+{% set kind=preview_kind(m.filename) %}
+<div class="organiser">
+<form method="post" action="/organise" class="buttons">{{token()}}<input type="hidden" name="doc" value="{{m.doc_id}}">
+<button class="light" name="action" value="stars">{{'★ Favourited' if m.doc_id in personal.stars else '☆ Favourite'}}</button>
+<button class="light" name="action" value="pins">{{'Unpin' if m.doc_id in personal.pins else 'Pin to top'}}</button>
+{% if directory %}<select name="folder" aria-label="Personal folder"><option value="">Home</option>{% for k,label in directory %}<option value="{{k}}" {% if personal.place.get(m.doc_id)==k %}selected{% endif %}>{{label}}</option>{% endfor %}</select><button class="light" name="action" value="move">Move</button>{% endif %}</form>
+</div>
+{% if kind %}<section class="panel preview">
+<div class="line"><h2>{{'Text excerpt' if kind in ['text','office'] else 'Preview'}}</h2>
+{% if kind=='pdf' %}<a href="{{url}}" target="_blank" rel="noopener">Open PDF in a new tab ↗</a>{% endif %}</div>
+{% if kind=='image' %}<img src="{{url}}" alt="{{m.filename}}">
+{% elif kind=='pdf' %}<iframe src="{{url}}" title="PDF preview"></iframe>
+{% elif kind=='video' %}<video controls preload="metadata" src="{{url}}"></video>
+{% elif kind=='audio' %}<audio controls preload="metadata" src="{{url}}"></audio>
+{% else %}<pre data-excerpt="{{url}}">Loading excerpt…</pre>{% endif %}
+{% if kind in ['pdf','video','audio'] %}<small>If your browser cannot display this format, use Download.</small>{% endif %}</section>{% endif %}
+<div class="split">
+<section class="panel" id="versions"><h2>Version history</h2>
+{% if own %}<details id="version-upload"><summary>Upload new version</summary>{{uploadbox(m)}}</details>{% endif %}
+{% for v in history %}
+<article><div class="version"><strong>Version {{v.number}}</strong>{% if v.number==m.current_version %}<span class="tag read">Current</span>{% endif %}
+<a href="{{path}}/download/{{v.number}}" aria-label="Download version {{v.number}}" class="light">{{icon('download')}}</a></div>
+<p>{{v.filename}} · {{v.size|file_size}}</p><small>{{v.created|myt}} MYT</small>
+<details><summary>SHA-256 checksum</summary><code>{{v.sha256}}</code><form method="post" action="/files/{{m.doc_id}}/{{v.number}}/verify">{{token()}}<button class="link">Verify version {{v.number}}</button></form></details>
+{% if own and v.number!=m.current_version %}<form action="{{path}}/restore" method="post">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><input type="hidden" name="number" value="{{v.number}}"><button class="link">Restore version {{v.number}}</button></form>{% endif %}</article>
+{% endfor %}</section>
+<aside>{% if own %}
+<section class="panel"><h2>Share access</h2><p class="sub">Recipients can download any version. Only you can change this document.</p>
+<form method="post" action="{{path}}/share">{{token()}}<label for="recipient">Workspace username</label><div class="inline"><input id="recipient" name="recipient" placeholder="Username" maxlength="80" required><button class="primary">Share</button></div></form>
+{% for person in recipients %}<div class="version recipient"><strong>{{person.name}}</strong><form method="post" action="{{path}}/revoke">{{token()}}<input type="hidden" name="recipient" value="{{person.login}}"><button class="link">Revoke</button></form></div>{% endfor %}</section>
+<section class="panel"><h2>Manage</h2>
+<form method="post" action="{{path}}/rename">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><label for="title">Document title</label><input id="title" name="title" value="{{m.title}}" maxlength="100" required><button class="light">Save title</button></form>
+<details class="danger"><summary>Remove document</summary>
+<form method="post" action="{{path}}/delete">{{token()}}<input type="hidden" name="rev" value="{{m.revision}}"><label><input type="checkbox" name="confirm" value="yes" required> Move all versions to the recycle bin and end shared access.</label><button class="light">Confirm removal</button></form></details></section>
+<section class="panel events"><h2>File activity</h2><small>Latest 30 changes · MYT</small>
+{% for e in events %}<article>{{e.label}}<small>{{e.at|myt}}</small></article>{% else %}<p>New changes will appear here.</p>{% endfor %}</section>
+{% else %}<section class="panel"><h2>Read-only access</h2><p class="sub">You can download current and previous versions while the owner shares this document with you.</p></section>{% endif %}</aside>
+</div>{% endblock %}

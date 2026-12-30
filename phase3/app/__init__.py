@@ -138,7 +138,9 @@ def create_app(vault, secret, *, local=False, node=None):
         if request.endpoint == "health":
             return
         if request.host.split(":")[0].lower() not in (
-            ("localhost", "127.0.0.1") if local else ("app.mycloudvault.tech",)
+            ("localhost", "127.0.0.1", "mycloudvault.localhost")
+            if local
+            else ("app.mycloudvault.tech",)
         ):
             abort(400)
         if not local and not request.is_secure:
@@ -161,7 +163,11 @@ def create_app(vault, secret, *, local=False, node=None):
                 if not g.user or not g.user.get("enabled"):
                     g.user = None
                     session.clear()
-        if not g.user and request.endpoint != "login":
+        if (
+            not g.user
+            and request.endpoint != "login"
+            and not (local and request.endpoint == "join")
+        ):
             if request.path == "/" and request.method == "GET":
                 return redirect(url_for("login"))
             abort(401)
@@ -218,6 +224,9 @@ def create_app(vault, secret, *, local=False, node=None):
 
     @app.get("/dependencies")
     def dependencies():
+        if local and hasattr(vault, "ready"):
+            vault.ready()
+            return jsonify(storage=True, database=True, node=node)
         # Separate authorised probe. The ALB never probes shared services.
         # The request guard already read the Users table.
         vault.get(vault.d, {"doc_id": "_checks", "sk": "META"})
@@ -308,7 +317,11 @@ def create_app(vault, secret, *, local=False, node=None):
         uid = g.user["user_id"]
         m = vault.meta(uid, d)
         own = m["owner_id"] == uid
-        history = list(vault.query(vault.d, "doc_id", d, versions=True))
+        history = (
+            vault.history(uid, d)
+            if local and hasattr(vault, "history")
+            else list(vault.query(vault.d, "doc_id", d, versions=True))
+        )
         return render_template(
             "detail.html",
             m=m,

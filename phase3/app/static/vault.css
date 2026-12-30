@@ -115,3 +115,13 @@ main{margin:24px auto}
 .pair{gap:9px}
 footer{font-size:12px}
 }
+.enrol{max-width:500px;margin:auto;padding:clamp(20px,5vw,40px)}
+.enrol h1{font-size:28px;margin-top:24px}
+.enrol .heading{margin:24px 0 0}
+.enrol small{margin-top:5px}
+.join-link{display:block;text-align:center;margin-top:18px;font-size:15px;font-weight:600}
+.user{min-width:0}
+.user div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.user .avatar,.bar form,.brand{flex-shrink:0}
+.bar form{white-space:nowrap}
+@media(max-width:365px){.brand{font-size:17px;gap:5px}.bar .brand img{width:28px}.bar form .icon{display:none}.bar .avatar{height:28px;width:28px}}

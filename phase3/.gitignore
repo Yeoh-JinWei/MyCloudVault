@@ -9,3 +9,7 @@ __pycache__/
 *.tar.gz
 *.pem
 *.key
+
+# Keep device storage and journals out of version control
+*.sqlite3
+*.sqlite3-*
