@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% set f=filters %}
+{% macro sorthead(field,text) %}<a class="sort-head {{'active' if f.sort==field}}" href="{{sort_link(field)}}" data-sort="{{field}}" title="Sort by {{text|lower}}">{{text}} <span aria-hidden="true">{{('↑' if f.order=='asc' else '↓') if f.sort==field else '↕'}}</span></a>{% endmacro %}
+{% block body %}
+{% macro glyph(path) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{path}}"/></svg>{% endmacro %}
+<div class="desk">
+<aside class="shelf">
+<h2>Library</h2>
+<nav aria-label="Document filters">
+{% for key,label,path in [
+('all','All files','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'),
+('mine','My files','M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4'),
+('shared','Shared with me','M12 8a4 4 0 1 0-8 0 4 4 0 0 0 8 0M1 20c0-8 14-8 14 0m1-16a4 4 0 0 1 0 8m1 3q6 0 6 5'),
+('starred','Favourites','M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1Z'),
+('pinned','Pinned','M15 3l6 6-3 1-5 5v4l-8-8h4l5-5zM9 15l-6 6')] %}
+<a data-scope="{{key}}" href="{{url_for('dashboard',scope=key,view=f.view)}}" {% if f.scope==key and not f.folder %}aria-current="page"{% endif %}>{{glyph(path)}}{{label}}<small aria-hidden="true">{{counts[key]}}</small></a>
+{% endfor %}
+<a class="bin-link" href="/bin">{{glyph('M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 5v5m4-5v5')}}Recycle bin<small aria-hidden="true">{{bins}}</small></a>
+</nav>
+<section class="space">
+<h2>My storage</h2>
+<strong>{{usage|file_size}}</strong>
+<small>Current versions in my files</small>
+{% if usage %}
+<svg class="meter" viewBox="0 0 200 8" preserveAspectRatio="none" aria-hidden="true">
+{% set ns=namespace(x=0) %}{% for name,size in breakdown.items() %}{% if size %}
+<rect class="segment s{{loop.index}}" x="{{ns.x}}" width="{{200*size/usage}}" height="8"/>{% set ns.x=ns.x+200*size/usage %}{% endif %}{% endfor %}
+</svg>
+{% for name,size in breakdown.items() %}{% if size %}<div><i class="s{{loop.index}}"></i>{{name}}<span>{{size|file_size}}</span></div>{% endif %}{% endfor %}
+{% endif %}
+</section>
+</aside>
+<div class="library">
+
+<section class="heading"><div><h1>Documents</h1></div>
+<div class="buttons"><button class="light" popovertarget="add-folder">{{icon("plus")}}New folder</button><button class="primary" popovertarget="new">{{icon('upload')}}Upload file</button></div></section>
+<section popover id="new" class="panel"><button class="close" aria-label="Close" popovertarget="new">×</button><h2>Upload a document</h2>{{uploadbox()}}</section>
+<section popover id="add-folder" class="panel">
+<button class="close" aria-label="Close" popovertarget="add-folder">×</button><h2>New folder</h2>
+<form action="/organise" method="post">{{token()}}<input type="hidden" name="folder" value="{{folder}}">
+<label for="folder-name">Folder name</label><input id="folder-name" name="name" maxlength="48" required>
+<button class="primary" name="action" value="new">Create folder</button></form></section>
+<section class="places">
+<div class="crumb" aria-label="Location">
+<a href="{{url_for('dashboard',view=f.view)}}" data-location="all" {% if not f.folder %}aria-current="location"{% endif %}>{{glyph('M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z')}}All locations</a>
+<span aria-hidden="true">/</span>
+<a href="{{url_for('dashboard',folder='root',view=f.view)}}" data-location="root" data-drop="" data-label="Home" {% if f.folder=='root' %}aria-current="location"{% endif %}>{{glyph('M3 10 12 3l9 7v11h-6v-7H9v7H3Z')}}Home</a>
+{% for k,name in trail %}<span aria-hidden="true">/</span> <a href="{{url_for('dashboard',folder=k,view=f.view)}}" data-drop="{{k}}" data-label="{{name}}" {% if k==f.folder %}aria-current="location"{% endif %}>{{name}}</a>{% endfor %}</div>
+{% if folder %}<details><summary>Manage this folder</summary>
+<form action="/organise" method="post" class="buttons">{{token()}}<input type="hidden" name="folder" value="{{folder}}">
+<input name="name" aria-label="New folder name" value="{{trail[-1][1]}}" required maxlength="48">
+<button class="light" name="action" value="rename">Rename folder</button></form>
+<details><summary>Remove folder</summary><p>Files will return to the parent folder. Remove any subfolders first.</p>
+<form action="/organise" method="post">{{token()}}<input type="hidden" name="folder" value="{{folder}}"><button class="light" name="action" value="remove">Confirm folder removal</button></form></details></details>{% endif %}
+{% if children %}
+<div class="folders">{% for k,name in children %}
+<a href="{{url_for('dashboard',folder=k,view=f.view)}}" title="{{name}}" data-drop="{{k}}" data-label="{{name}}" draggable="false">
+<svg viewBox="0 0 44 36" aria-hidden="true"><path fill="#d39022" d="M1 5a4 4 0 0 1 4-4h10l5 5h18a4 4 0 0 1 4 4v21H1Z"/>
+<path fill="#ffedb2" d="M4 9h35v19H4Z"/><path fill="#ffca55" d="M1 12h42v18a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5Z"/><path fill="#ffda78" d="M1 12h42v2H1z"/></svg>
+<div><span>{{name}}</span><small>{{folder_totals.get(k,0)}} file{{'s' if folder_totals.get(k,0)!=1}}</small></div></a>{% endfor %}</div>
+{% endif %}
+</section>
+<div class="tools">
+<form class="search" method="get" action="/">{% for k,v in f.items() if k!='q' %}<input type="hidden" name="{{k}}" value="{{v}}">{% endfor %}<button aria-label="Search">{{icon('search')}}</button><input type="search" aria-label="Search documents" name="q" value="{{f.q}}" maxlength="120" placeholder="Search by title or filename">{% if f.q %}<a href="{{link(q='')}}" aria-label="Clear search">×</a>{% endif %}</form>
+<form class="filters" method="get" action="/">
+{% for k in ('scope','q','view','folder') %}<input type="hidden" name="{{k}}" value="{{f[k]}}">{% endfor %}
+<select aria-label="File type" name="kind"><option value="all">All types</option><optgroup label="Groups">{% for k in categories %}<option value="{{k}}" {% if f.kind==k %}selected{% endif %}>{{k}}</option>{% endfor %}</optgroup><optgroup label="Formats">{% for k in extensions %}<option value="{{k}}" {% if f.kind==k %}selected{% endif %}>{{k|upper}}</option>{% endfor %}</optgroup></select>
+{% for key,options,label in [('days',days,'Date modified'),('size',sizes,'File size'),('sort',sorts,'Sort by'),('order',{'desc':'Descending','asc':'Ascending'},'Direction')] %}
+<select aria-label="{{label}}" name="{{key}}" class="{{'small-sort' if key in ('sort','order')}}">{% for k,v in options.items() %}<option value="{{k}}" {% if f[key]==k %}selected{% endif %}>{{('Sort by ' if key=='sort' else '')~v}}</option>{% endfor %}</select>
+{% endfor %}
+<button class="light apply">Apply</button>
+{% if filtered %}<a class="reset" href="{{url_for('dashboard',scope=f.scope,view=f.view,folder=f.folder)}}">Clear filters</a>{% endif %}
+<div class="modes" role="group" aria-label="View">
+{% for mode,label,path in [('normal','List view','M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13'),('compact','Compact view','M3 5h18M3 10h18M3 15h18M3 20h18'),('grid','Grid view','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z')] %}
+<a href="{{link(view=mode)}}" title="{{label}}" aria-label="{{label}}" data-view="{{mode}}" {% if f.view==mode %}aria-current="true"{% endif %}>{{glyph(path)}}</a>
+{% endfor %}</div>
+</form></div>
+<div class="panel list {{f.view}}">
+{% if docs %}
+<form id="selection" action="/download-selected" method="post">{{token()}}
+<div class="gridrow labels"><input type="checkbox" aria-label="Select page" id="all-files" title="Select this page">{{sorthead('name','Name')}}{{sorthead('type','Type')}}{{sorthead('access','Access')}}{{sorthead('updated','Updated · MYT')}}{{sorthead('size','Size')}}<span></span></div>
+{% for m in docs %}
+<div class="gridrow entry" draggable="true" data-doc="{{m.doc_id}}" data-rev="{{m.revision}}" data-version="{{m.current_version}}"
+ data-own="{{1 if m.owner_id==g.user.user_id else 0}}" data-place="{{personal.place.get(m.doc_id,'')}}"
+ data-star="{{1 if m.doc_id in personal.stars else 0}}" data-pin="{{1 if m.doc_id in personal.pins else 0}}"
+ data-kind="{{preview_kind(m.filename)}}" data-filename="{{m.filename}}">
+<input type="checkbox" name="item" aria-label="Select {{m.title}}" value="{{m.doc_id}}-{{m.current_version}}" data-bytes="{{m.size}}">
+<a class="pair row" draggable="false" href="{{url_for('detail',d=m.doc_id)}}">{{filetile(m.filename,m)}}<div><strong title="{{m.title}}">{{m.title}}</strong><small>{% if m.doc_id in personal.pins %}Pinned · {% endif %}{% if m.doc_id in personal.stars %}★ · {% endif %}Version {{m.current_version}}{% if m.filename!=m.title %} · {{m.filename}}{% endif %}</small><small class="on-phone">{{m.updated|myt('%d %b %H:%M')}} MYT · {{m.size|file_size}}</small></div></a>
+<span class="ft">{{m.filename.rsplit('.',1)[-1]|upper}}</span><div class="rights">{% if m.owner_id==g.user.user_id %}<span class="tag">Owner</span>{% else %}<span class="tag read">Read only</span>{% endif %}</div>
+<time class="date" datetime="{{m.updated}}">{{m.updated|myt('%d %b %Y · %H:%M')}}</time><span class="bytes" title="{{m.size}} bytes">{{m.size|file_size}}</span>
+<div class="file-tools"><a class="quick" href="{{url_for('download',d=m.doc_id,n=m.current_version)}}" title="Download {{m.filename}}" aria-label="Download {{m.filename}}">{{icon('download')}}</a>
+<button type="button" class="more" aria-label="Actions for {{m.title}}" aria-haspopup="menu" aria-controls="file-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+</div>
+{% endfor %}
+<div class="pick" hidden><span id="count" role="status"></span><button class="link clear-items" type="button">Clear</button><button class="light zip" title="Up to 8 files · 20 MiB per ZIP" type="submit">{{icon('download')}}Download selected</button>
+{% if directory %}<div class="buttons to-folder"><select name="folder" aria-label="Destination"><option value="">Home</option>{% for k,label in directory %}<option value="{{k}}">{{label}}</option>{% endfor %}</select>
+<button class="light" formaction="/organise" name="action" value="move">Move selected</button></div>{% endif %}</div>
+</form>
+<div class="pager"><span>{{count}} document{{'s' if count!=1}} · {{total|file_size}} · Page {{page}} of {{pages}}</span>
+{% if page>1 %}<a class="light" href="{{link(page=page-1)}}">Previous</a>{% endif %}
+{% if page<pages %}<a class="light" href="{{link(page=page+1)}}">Next</a>{% endif %}</div>
+{% else %}
+<div class="empty"><img src="{{url_for('static',filename='folder.svg')}}" alt=""><h2>{{'No matching documents' if filtered else 'No files shared with you yet' if f.scope=='shared' else 'No files here yet' if f.folder or f.scope!='all' else 'Your workspace is ready'}}</h2>
+<p>{{'Try a different search or clear the filters.' if filtered else 'Files shared by another account will appear here.' if f.scope=='shared' else 'Mark a file from its details page.' if f.scope in ['starred','pinned'] else 'Drop files here or use Upload file.'}}</p></div>
+{% endif %}
+</div>
+</div></div>
+{% macro command(id,label,iconpath,href='') %}
+{% set tag='a' if href else 'button' %}
+<{{tag}} role="menuitem" tabindex="-1" data-command="{{id}}" {% if href %}href="{{href}}"{% else %}type="button"{% endif %}>
+<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="{{iconpath}}"/></svg>{{label}}</{{tag}}>
+{% endmacro %}
+{% if docs %}
+<div id="file-menu" role="menu" aria-label="File actions" hidden>
+<div class="action-name"></div>
+{{command('open','Open','M14 4h6v6m0-6L10 14M9 5H5a2 2 0 0 0-2 2v12h14v-5','#')}}
+{{command('download','Download','M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5','#')}}
+{{command('versions','Version history','M3 4v6h6M3 10a9 9 0 1 1 1 7m8-10v5l4 2','#')}}
+<hr>
+{{command('stars','Add to favourites','M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1Z')}}
+{{command('pins','Pin to top','M15 3l6 6-3 1-5 5v4l-8-8h4l5-5zM9 15l-6 6')}}
+{{command('move','Move to folder…','M3 19V5h7l2 3h9v11zM8 14h8m-3-3 3 3-3 3')}}
+<div class="owner-commands" role="group" aria-label="Owner actions">
+<hr>
+{{command('rename','Rename…','M4 15 16 3l5 5L9 20l-6 1ZM14 5l5 5M14 21h7')}}
+{{command('share','Share & manage access','M16 6 8 11m0 2 8 5M8 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0m14-7a3 3 0 1 0-6 0 3 3 0 0 0 6 0m0 14a3 3 0 1 0-6 0 3 3 0 0 0 6 0','#')}}
+{{command('upload','Upload new version','M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5','#')}}
+{{command('delete','Move to recycle bin…','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 5v5m4-5v5')}}
+</div>
+<hr>
+{{command('properties','Properties','M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18M12 11v5m0-9v.5')}}
+</div>
+<dialog id="file-dialog" aria-labelledby="action-heading">
+<h2 id="action-heading"></h2><p class="action-name"></p>
+<form id="action-form" method="post">{{token()}}
+<input type="hidden" name="doc"><input type="hidden" name="rev"><div id="move-items" hidden></div>
+<input type="hidden" name="action">
+<fieldset data-panel="move" hidden disabled><label for="destination">Personal folder</label>
+<select id="destination" name="folder"><option value="">Home</option>{% for k,label in directory %}<option value="{{k}}">{{label}}</option>{% endfor %}</select>
+<small>This only changes the location in your workspace.</small></fieldset>
+<fieldset data-panel="rename" hidden disabled><label for="action-title">Document title</label>
+<input id="action-title" name="title" required maxlength="100"><small>The original filename and version history are preserved.</small></fieldset>
+<fieldset data-panel="delete" hidden disabled><p>All versions will move to your recycle bin. This ends shared access. Restoring the file keeps it private.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> I confirm removal</label></fieldset>
+<dl data-panel="properties" hidden></dl>
+<div class="buttons"><button class="light" type="button" id="action-cancel">Cancel</button><button type="submit" class="primary" id="action-submit">Save</button></div>
+</form>
+</dialog>
+<p id="action-message" role="status" hidden></p>
+
+<script src="/static/tiles.js" defer></script>
+{% endif %}
+<script src="{{url_for('static',filename='explorer.js')}}" defer></script>
+<script src="/static/menu.js" defer></script>
+{% endblock %}

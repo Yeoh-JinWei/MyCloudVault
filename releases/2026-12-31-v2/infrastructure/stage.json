@@ -1,0 +1,1304 @@
+{
+ "AWSTemplateFormatVersion": "2010-09-09",
+ "Description": "MyCloudVault review only. Prepare a candidate launch version and keep the existing group on its verified prior version.",
+ "Parameters": {
+  "DeploymentApproval": {
+   "Type": "String",
+   "Default": "NOT_APPROVED",
+   "AllowedValues": [
+    "NOT_APPROVED",
+    "REVIEWED"
+   ],
+   "Description": "Do not deploy until the release, TLS, permissions and budget have been reviewed."
+  },
+  "AzA": {
+   "Type": "AWS::EC2::AvailabilityZone::Name"
+  },
+  "AzB": {
+   "Type": "AWS::EC2::AvailabilityZone::Name"
+  },
+  "BucketName": {
+   "Type": "String",
+   "AllowedPattern": "cloudvault-[a-z0-9][a-z0-9-]{1,43}[a-z0-9]"
+  },
+  "CertificateArn": {
+   "Type": "String",
+   "AllowedPattern": "arn:aws:acm:ap-southeast-2:[0-9]{12}:certificate/[0-9a-f-]+",
+   "Description": "Issued certificate for approved DNS name; no default."
+  },
+  "AmiId": {
+   "Type": "AWS::EC2::Image::Id"
+  },
+  "ReleaseKey": {
+   "Type": "String",
+   "AllowedPattern": "releases/[A-Za-z0-9._/-]+",
+   "AllowedValues": [
+    "releases/assessment-f66407a4010eddaa991b71b76c755ed5634d1105380fb688b3d12b0d72e95a18.tar.gz"
+   ]
+  },
+  "ReleaseSha256": {
+   "Type": "String",
+   "AllowedPattern": "[a-f0-9]{64}",
+   "AllowedValues": [
+    "f66407a4010eddaa991b71b76c755ed5634d1105380fb688b3d12b0d72e95a18"
+   ]
+  },
+  "SecretParameterName": {
+   "Type": "String",
+   "Default": "/cloudvault/session-key",
+   "AllowedPattern": "/cloudvault/[A-Za-z0-9_./-]+"
+  },
+  "TargetRequests": {
+   "Type": "Number",
+   "Default": 300,
+   "MinValue": 1,
+   "MaxValue": 10000
+  },
+  "CapacityMode": {
+   "Type": "String",
+   "AllowedValues": [
+    "adaptive"
+   ],
+   "Default": "adaptive",
+   "Description": "Use the tested adaptive configuration during assessment."
+  },
+  "AssessmentAccess": {
+   "Type": "String",
+   "AllowedValues": [
+    "CLOSED",
+    "REVIEWED_HTTPS_ONLY"
+   ],
+   "Default": "CLOSED"
+  },
+  "WorkspaceId": {
+   "Type": "String",
+   "AllowedPattern": "[a-f0-9]{16}"
+  },
+  "PreviousMemberId": {
+   "Type": "String",
+   "AllowedPattern": "MEMBER#[a-f0-9]{64}",
+   "NoEcho": true
+  },
+  "PresenterId": {
+   "Type": "String",
+   "AllowedPattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+  },
+  "AssessorId": {
+   "Type": "String",
+   "AllowedPattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+  },
+  "RunningTemplateId": {
+   "Type": "String",
+   "AllowedPattern": "lt-[0-9a-f]{8,17}"
+  },
+  "RunningVersion": {
+   "Type": "String",
+   "AllowedPattern": "[1-9][0-9]*"
+  }
+ },
+ "Rules": {
+  "ReviewRequired": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Equals": [
+       {
+        "Ref": "DeploymentApproval"
+       },
+       "REVIEWED"
+      ]
+     },
+     "AssertDescription": "Explicit deployment approval is required."
+    }
+   ]
+  },
+  "DistinctAZs": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Equals": [
+         {
+          "Ref": "AzA"
+         },
+         {
+          "Ref": "AzB"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "Choose two distinct AZs."
+    }
+   ]
+  },
+  "AssessmentReview": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Equals": [
+       {
+        "Ref": "AssessmentAccess"
+       },
+       "REVIEWED_HTTPS_ONLY"
+      ]
+     },
+     "AssertDescription": "Review access, capacity, costs and manual removal before an update."
+    }
+   ]
+  }
+ },
+ "Resources": {
+  "Vpc": {
+   "Type": "AWS::EC2::VPC",
+   "Properties": {
+    "CidrBlock": "10.42.0.0/16",
+    "EnableDnsSupport": true,
+    "EnableDnsHostnames": true,
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "cloudvault-vpc"
+     }
+    ]
+   }
+  },
+  "Igw": {
+   "Type": "AWS::EC2::InternetGateway",
+   "Properties": {}
+  },
+  "AttachIgw": {
+   "Type": "AWS::EC2::VPCGatewayAttachment",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "InternetGatewayId": {
+     "Ref": "Igw"
+    }
+   }
+  },
+  "RouteTable": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    }
+   }
+  },
+  "DefaultRoute": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "RouteTable"
+    },
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "Igw"
+    }
+   },
+   "DependsOn": "AttachIgw"
+  },
+  "SubnetA": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "AvailabilityZone": {
+     "Ref": "AzA"
+    },
+    "CidrBlock": "10.42.1.0/24",
+    "MapPublicIpOnLaunch": true
+   }
+  },
+  "RouteAssocA": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "SubnetId": {
+     "Ref": "SubnetA"
+    },
+    "RouteTableId": {
+     "Ref": "RouteTable"
+    }
+   }
+  },
+  "SubnetB": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "AvailabilityZone": {
+     "Ref": "AzB"
+    },
+    "CidrBlock": "10.42.2.0/24",
+    "MapPublicIpOnLaunch": true
+   }
+  },
+  "RouteAssocB": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "SubnetId": {
+     "Ref": "SubnetB"
+    },
+    "RouteTableId": {
+     "Ref": "RouteTable"
+    }
+   }
+  },
+  "S3Endpoint": {
+   "Type": "AWS::EC2::VPCEndpoint",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "VpcEndpointType": "Gateway",
+    "ServiceName": {
+     "Fn::Sub": "com.amazonaws.${AWS::Region}.s3"
+    },
+    "RouteTableIds": [
+     {
+      "Ref": "RouteTable"
+     }
+    ],
+    "PolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": "*",
+       "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion",
+        "s3:PutObject"
+       ],
+       "Resource": [
+        {
+         "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/documents/*"
+        },
+        {
+         "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/${ReleaseKey}"
+        }
+       ]
+      },
+      {
+       "Effect": "Allow",
+       "Principal": "*",
+       "Action": [
+        "s3:GetObject"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:s3:::al2023-repos-${AWS::Region}-de612dc2/*"
+       }
+      },
+      {
+       "Effect": "Allow",
+       "Action": [
+        "s3:GetObject"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/releases/assessment-cb015f4a82a89e8fef94b9d6c43c9bff2dc7522c12b07ca56e4db4a2b18770dc.tar.gz"
+       },
+       "Principal": "*"
+      }
+     ]
+    }
+   }
+  },
+  "DdbEndpoint": {
+   "Type": "AWS::EC2::VPCEndpoint",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "VpcEndpointType": "Gateway",
+    "ServiceName": {
+     "Fn::Sub": "com.amazonaws.${AWS::Region}.dynamodb"
+    },
+    "RouteTableIds": [
+     {
+      "Ref": "RouteTable"
+     }
+    ],
+    "PolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Principal": "*",
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:GetItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       }
+      },
+      {
+       "Principal": "*",
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:ConditionCheckItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-documents"
+       }
+      },
+      {
+       "Principal": "*",
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:PutItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:ConditionCheckItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-shares"
+       }
+      },
+      {
+       "Principal": "*",
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:Query"
+       ],
+       "Resource": [
+        {
+         "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-documents/index/OwnerIndex"
+        },
+        {
+         "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-shares/index/ShareDocIndex"
+        }
+       ]
+      },
+      {
+       "Principal": "*",
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:UpdateItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       },
+       "Condition": {
+        "ForAllValues:StringLike": {
+         "dynamodb:LeadingKeys": [
+          "THROTTLE#*"
+         ]
+        },
+        "ForAllValues:StringEquals": {
+         "dynamodb:Attributes": [
+          "user_id",
+          "window_min",
+          "attempts"
+         ]
+        },
+        "Null": {
+         "dynamodb:LeadingKeys": "false",
+         "dynamodb:Attributes": "false"
+        },
+        "StringEqualsIfExists": {
+         "dynamodb:ReturnValues": "NONE"
+        }
+       }
+      },
+      {
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:ConditionCheckItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       },
+       "Condition": {
+        "ForAllValues:StringLike": {
+         "dynamodb:LeadingKeys": [
+          "LOGIN#*",
+          "MEMBER#*"
+         ]
+        },
+        "Null": {
+         "dynamodb:LeadingKeys": "false"
+        }
+       },
+       "Principal": "*"
+      },
+      {
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:PutItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       },
+       "Condition": {
+        "ForAllValues:StringLike": {
+         "dynamodb:LeadingKeys": [
+          {
+           "Fn::Sub": "SELF#${WorkspaceId}#USER#*"
+          }
+         ]
+        },
+        "Null": {
+         "dynamodb:LeadingKeys": "false"
+        }
+       },
+       "Principal": "*"
+      },
+      {
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:UpdateItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       },
+       "Condition": {
+        "ForAllValues:StringLike": {
+         "dynamodb:LeadingKeys": [
+          {
+           "Fn::Sub": "SELF#${WorkspaceId}#SLOTS"
+          }
+         ]
+        },
+        "Null": {
+         "dynamodb:LeadingKeys": "false",
+         "dynamodb:Attributes": "false"
+        },
+        "ForAllValues:StringEquals": {
+         "dynamodb:Attributes": [
+          "user_id",
+          "registered"
+         ]
+        },
+        "StringEqualsIfExists": {
+         "dynamodb:ReturnValues": "NONE"
+        }
+       },
+       "Principal": "*"
+      },
+      {
+       "Effect": "Allow",
+       "Action": [
+        "dynamodb:UpdateItem"
+       ],
+       "Resource": {
+        "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+       },
+       "Condition": {
+        "ForAllValues:StringLike": {
+         "dynamodb:LeadingKeys": [
+          {
+           "Fn::Sub": "SELF#${WorkspaceId}#USER#*"
+          },
+          {
+           "Ref": "PresenterId"
+          },
+          {
+           "Ref": "AssessorId"
+          },
+          {
+           "Ref": "PreviousMemberId"
+          }
+         ]
+        },
+        "Null": {
+         "dynamodb:LeadingKeys": "false",
+         "dynamodb:Attributes": "false"
+        },
+        "ForAllValues:StringEquals": {
+         "dynamodb:Attributes": [
+          "user_id",
+          "password_hash",
+          "generation",
+          "login",
+          "enabled",
+          "assessment",
+          "assessment_run"
+         ]
+        },
+        "StringEqualsIfExists": {
+         "dynamodb:ReturnValues": "NONE"
+        }
+       },
+       "Principal": "*"
+      }
+     ]
+    }
+   }
+  },
+  "AppSg": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "GroupDescription": "CloudVault app: ALB only; HTTPS egress",
+    "SecurityGroupEgress": [
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "0.0.0.0/0"
+     }
+    ]
+   }
+  },
+  "AlbSg": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "GroupDescription": "Assessment TLS only. No inbound access to the instances from the Internet.",
+    "SecurityGroupIngress": [
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "CidrIp": "0.0.0.0/0"
+     }
+    ],
+    "SecurityGroupEgress": [
+     {
+      "IpProtocol": "tcp",
+      "FromPort": 8000,
+      "ToPort": 8000,
+      "DestinationSecurityGroupId": {
+       "Ref": "AppSg"
+      }
+     }
+    ]
+   }
+  },
+  "AppIngress": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "GroupId": {
+     "Ref": "AppSg"
+    },
+    "IpProtocol": "tcp",
+    "FromPort": 8000,
+    "ToPort": 8000,
+    "SourceSecurityGroupId": {
+     "Ref": "AlbSg"
+    }
+   }
+  },
+  "AppLogs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": "/cloudvault/app",
+    "RetentionInDays": 7
+   }
+  },
+  "RuntimeRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "RoleName": "cloudvault-runtime",
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ec2.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "cloudvault-runtime",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "s3:GetObject",
+          "s3:GetObjectVersion",
+          "s3:PutObject"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/documents/*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "s3:GetObject",
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/${ReleaseKey}"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:GetItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:ConditionCheckItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-documents"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem",
+          "dynamodb:ConditionCheckItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-shares"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:Query"
+         ],
+         "Resource": [
+          {
+           "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-documents/index/OwnerIndex"
+          },
+          {
+           "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-shares/index/ShareDocIndex"
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "ssm:GetParameter",
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretParameterName}"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/cloudvault/app:log-stream:*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:UpdateItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         },
+         "Condition": {
+          "ForAllValues:StringLike": {
+           "dynamodb:LeadingKeys": [
+            "THROTTLE#*"
+           ]
+          },
+          "ForAllValues:StringEquals": {
+           "dynamodb:Attributes": [
+            "user_id",
+            "window_min",
+            "attempts"
+           ]
+          },
+          "Null": {
+           "dynamodb:LeadingKeys": "false",
+           "dynamodb:Attributes": "false"
+          },
+          "StringEqualsIfExists": {
+           "dynamodb:ReturnValues": "NONE"
+          }
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:ConditionCheckItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         },
+         "Condition": {
+          "ForAllValues:StringLike": {
+           "dynamodb:LeadingKeys": [
+            "LOGIN#*",
+            "MEMBER#*"
+           ]
+          },
+          "Null": {
+           "dynamodb:LeadingKeys": "false"
+          }
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:PutItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         },
+         "Condition": {
+          "ForAllValues:StringLike": {
+           "dynamodb:LeadingKeys": [
+            {
+             "Fn::Sub": "SELF#${WorkspaceId}#USER#*"
+            }
+           ]
+          },
+          "Null": {
+           "dynamodb:LeadingKeys": "false"
+          }
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:UpdateItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         },
+         "Condition": {
+          "ForAllValues:StringLike": {
+           "dynamodb:LeadingKeys": [
+            {
+             "Fn::Sub": "SELF#${WorkspaceId}#SLOTS"
+            }
+           ]
+          },
+          "Null": {
+           "dynamodb:LeadingKeys": "false",
+           "dynamodb:Attributes": "false"
+          },
+          "ForAllValues:StringEquals": {
+           "dynamodb:Attributes": [
+            "user_id",
+            "registered"
+           ]
+          },
+          "StringEqualsIfExists": {
+           "dynamodb:ReturnValues": "NONE"
+          }
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:UpdateItem"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cloudvault-users"
+         },
+         "Condition": {
+          "ForAllValues:StringLike": {
+           "dynamodb:LeadingKeys": [
+            {
+             "Fn::Sub": "SELF#${WorkspaceId}#USER#*"
+            },
+            {
+             "Ref": "PresenterId"
+            },
+            {
+             "Ref": "AssessorId"
+            },
+            {
+             "Ref": "PreviousMemberId"
+            }
+           ]
+          },
+          "Null": {
+           "dynamodb:LeadingKeys": "false",
+           "dynamodb:Attributes": "false"
+          },
+          "ForAllValues:StringEquals": {
+           "dynamodb:Attributes": [
+            "user_id",
+            "password_hash",
+            "generation",
+            "login",
+            "enabled",
+            "assessment",
+            "assessment_run"
+           ]
+          },
+          "StringEqualsIfExists": {
+           "dynamodb:ReturnValues": "NONE"
+          }
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "s3:GetObject"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:${AWS::Partition}:s3:::${BucketName}/releases/assessment-cb015f4a82a89e8fef94b9d6c43c9bff2dc7522c12b07ca56e4db4a2b18770dc.tar.gz"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "InstanceProfile": {
+   "Type": "AWS::IAM::InstanceProfile",
+   "Properties": {
+    "InstanceProfileName": "cloudvault-runtime",
+    "Roles": [
+     {
+      "Ref": "RuntimeRole"
+     }
+    ]
+   }
+  },
+  "Alb": {
+   "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+   "Properties": {
+    "Scheme": "internet-facing",
+    "Type": "application",
+    "IpAddressType": "ipv4",
+    "Subnets": [
+     {
+      "Ref": "SubnetA"
+     },
+     {
+      "Ref": "SubnetB"
+     }
+    ],
+    "SecurityGroups": [
+     {
+      "Ref": "AlbSg"
+     }
+    ]
+   },
+   "DependsOn": [
+    "DefaultRoute",
+    "RouteAssocA",
+    "RouteAssocB"
+   ]
+  },
+  "TargetGroup": {
+   "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+   "Properties": {
+    "VpcId": {
+     "Ref": "Vpc"
+    },
+    "TargetType": "instance",
+    "Protocol": "HTTP",
+    "Port": 8000,
+    "HealthCheckPath": "/health",
+    "HealthCheckProtocol": "HTTP",
+    "HealthCheckIntervalSeconds": 15,
+    "HealthCheckTimeoutSeconds": 5,
+    "HealthyThresholdCount": 2,
+    "UnhealthyThresholdCount": 2,
+    "Matcher": {
+     "HttpCode": "200"
+    },
+    "TargetGroupAttributes": [
+     {
+      "Key": "deregistration_delay.timeout_seconds",
+      "Value": "30"
+     }
+    ]
+   }
+  },
+  "Https": {
+   "Type": "AWS::ElasticLoadBalancingV2::Listener",
+   "Properties": {
+    "LoadBalancerArn": {
+     "Ref": "Alb"
+    },
+    "Port": 443,
+    "Protocol": "HTTPS",
+    "SslPolicy": "ELBSecurityPolicy-TLS13-1-2-2021-06",
+    "Certificates": [
+     {
+      "CertificateArn": {
+       "Ref": "CertificateArn"
+      }
+     }
+    ],
+    "DefaultActions": [
+     {
+      "Type": "fixed-response",
+      "FixedResponseConfig": {
+       "StatusCode": "404"
+      }
+     }
+    ]
+   }
+  },
+  "LaunchTemplate": {
+   "Type": "AWS::EC2::LaunchTemplate",
+   "Properties": {
+    "LaunchTemplateData": {
+     "ImageId": {
+      "Ref": "AmiId"
+     },
+     "InstanceType": "t3.micro",
+     "CreditSpecification": {
+      "CpuCredits": "standard"
+     },
+     "MetadataOptions": {
+      "HttpTokens": "required",
+      "HttpEndpoint": "enabled",
+      "HttpPutResponseHopLimit": 1
+     },
+     "IamInstanceProfile": {
+      "Arn": {
+       "Fn::GetAtt": [
+        "InstanceProfile",
+        "Arn"
+       ]
+      }
+     },
+     "NetworkInterfaces": [
+      {
+       "DeviceIndex": 0,
+       "AssociatePublicIpAddress": true,
+       "Groups": [
+        {
+         "Ref": "AppSg"
+        }
+       ]
+      }
+     ],
+     "BlockDeviceMappings": [
+      {
+       "DeviceName": "/dev/xvda",
+       "Ebs": {
+        "VolumeType": "gp3",
+        "VolumeSize": 8,
+        "Encrypted": true,
+        "DeleteOnTermination": true
+       }
+      }
+     ],
+     "UserData": {
+      "Fn::Base64": {
+       "Fn::Sub": "#!/bin/bash\nset -euo pipefail\numask 077\n# Release bootstrap. Only the application runtime reads the secret.\ncommand -v aws >/dev/null || dnf install -y awscli2\ninstall -d -m 0750 /opt/cloudvault\ncd /opt/cloudvault\naws s3 cp 's3://${BucketName}/${ReleaseKey}' release.tar.gz --region '${AWS::Region}' --only-show-errors\nprintf '%s  %s\\n' '${ReleaseSha256}' release.tar.gz | sha256sum -c -\ntar -xzf release.tar.gz\n\nexport CLOUDVAULT_BUCKET='${BucketName}' CLOUDVAULT_REGION='${AWS::Region}' CLOUDVAULT_SECRET_PARAMETER='${SecretParameterName}'\nexport CLOUDVAULT_USERS_TABLE=cloudvault-users CLOUDVAULT_DOCUMENTS_TABLE=cloudvault-documents CLOUDVAULT_SHARES_TABLE=cloudvault-shares\nexport CLOUDVAULT_WORKSPACE='${WorkspaceId}' CLOUDVAULT_PREVIOUS_MEMBER='${PreviousMemberId}'\nbash install.sh\n"
+      }
+     },
+     "Monitoring": {
+      "Enabled": false
+     }
+    }
+   }
+  },
+  "Asg": {
+   "Type": "AWS::AutoScaling::AutoScalingGroup",
+   "Properties": {
+    "VPCZoneIdentifier": [
+     {
+      "Ref": "SubnetA"
+     },
+     {
+      "Ref": "SubnetB"
+     }
+    ],
+    "MinSize": "2",
+    "DesiredCapacity": "2",
+    "MaxSize": "3",
+    "HealthCheckType": "ELB",
+    "HealthCheckGracePeriod": 420,
+    "DefaultInstanceWarmup": 180,
+    "LaunchTemplate": {
+     "LaunchTemplateId": {
+      "Ref": "RunningTemplateId"
+     },
+     "Version": {
+      "Ref": "RunningVersion"
+     }
+    },
+    "TargetGroupARNs": [
+     {
+      "Ref": "TargetGroup"
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Project",
+      "Value": "CloudVault",
+      "PropagateAtLaunch": true
+     }
+    ],
+    "MetricsCollection": [
+     {
+      "Granularity": "1Minute",
+      "Metrics": [
+       "GroupDesiredCapacity",
+       "GroupInServiceInstances",
+       "GroupPendingInstances",
+       "GroupTerminatingInstances"
+      ]
+     }
+    ]
+   },
+   "DependsOn": [
+    "Https",
+    "S3Endpoint",
+    "DdbEndpoint",
+    "RouteAssocA",
+    "RouteAssocB",
+    "AppIngress",
+    "AppLogs",
+    "LaunchTemplate"
+   ]
+  },
+  "ScalePolicy": {
+   "Type": "AWS::AutoScaling::ScalingPolicy",
+   "Properties": {
+    "AutoScalingGroupName": {
+     "Ref": "Asg"
+    },
+    "PolicyType": "TargetTrackingScaling",
+    "TargetTrackingConfiguration": {
+     "TargetValue": {
+      "Ref": "TargetRequests"
+     },
+     "PredefinedMetricSpecification": {
+      "PredefinedMetricType": "ALBRequestCountPerTarget",
+      "ResourceLabel": {
+       "Fn::Join": [
+        "/",
+        [
+         {
+          "Fn::GetAtt": [
+           "Alb",
+           "LoadBalancerFullName"
+          ]
+         },
+         {
+          "Fn::GetAtt": [
+           "TargetGroup",
+           "TargetGroupFullName"
+          ]
+         }
+        ]
+       ]
+      }
+     }
+    }
+   },
+   "Condition": "UseScaling"
+  },
+  "CpuAlarm": {
+   "Type": "AWS::CloudWatch::Alarm",
+   "Properties": {
+    "MetricName": "CPUUtilization",
+    "Namespace": "AWS/EC2",
+    "Statistic": "Average",
+    "Period": 300,
+    "EvaluationPeriods": 2,
+    "Threshold": 70,
+    "ComparisonOperator": "GreaterThanThreshold",
+    "Dimensions": [
+     {
+      "Name": "AutoScalingGroupName",
+      "Value": {
+       "Ref": "Asg"
+      }
+     }
+    ],
+    "TreatMissingData": "notBreaching"
+   }
+  },
+  "HealthAlarm": {
+   "Type": "AWS::CloudWatch::Alarm",
+   "Properties": {
+    "MetricName": "HealthyHostCount",
+    "Namespace": "AWS/ApplicationELB",
+    "Statistic": "Minimum",
+    "Period": 60,
+    "EvaluationPeriods": 2,
+    "Threshold": 2,
+    "ComparisonOperator": "LessThanThreshold",
+    "Dimensions": [
+     {
+      "Name": "LoadBalancer",
+      "Value": {
+       "Fn::GetAtt": [
+        "Alb",
+        "LoadBalancerFullName"
+       ]
+      }
+     },
+     {
+      "Name": "TargetGroup",
+      "Value": {
+       "Fn::GetAtt": [
+        "TargetGroup",
+        "TargetGroupFullName"
+       ]
+      }
+     }
+    ],
+    "TreatMissingData": "breaching"
+   }
+  },
+  "ErrorAlarm": {
+   "Type": "AWS::CloudWatch::Alarm",
+   "Properties": {
+    "MetricName": "HTTPCode_Target_5XX_Count",
+    "Namespace": "AWS/ApplicationELB",
+    "Statistic": "Sum",
+    "Period": 60,
+    "EvaluationPeriods": 2,
+    "Threshold": 5,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "Dimensions": [
+     {
+      "Name": "LoadBalancer",
+      "Value": {
+       "Fn::GetAtt": [
+        "Alb",
+        "LoadBalancerFullName"
+       ]
+      }
+     },
+     {
+      "Name": "TargetGroup",
+      "Value": {
+       "Fn::GetAtt": [
+        "TargetGroup",
+        "TargetGroupFullName"
+       ]
+      }
+     }
+    ],
+    "TreatMissingData": "notBreaching"
+   }
+  },
+  "LoadBalancerErrorAlarm": {
+   "Type": "AWS::CloudWatch::Alarm",
+   "Properties": {
+    "MetricName": "HTTPCode_ELB_5XX_Count",
+    "Namespace": "AWS/ApplicationELB",
+    "Statistic": "Sum",
+    "Period": 60,
+    "EvaluationPeriods": 1,
+    "Threshold": 1,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "Dimensions": [
+     {
+      "Name": "LoadBalancer",
+      "Value": {
+       "Fn::GetAtt": [
+        "Alb",
+        "LoadBalancerFullName"
+       ]
+      }
+     }
+    ],
+    "TreatMissingData": "notBreaching"
+   }
+  },
+  "AppHostname": {
+   "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+   "Properties": {
+    "ListenerArn": {
+     "Ref": "Https"
+    },
+    "Priority": 1,
+    "Conditions": [
+     {
+      "Field": "host-header",
+      "Values": [
+       "app.mycloudvault.tech"
+      ]
+     }
+    ],
+    "Actions": [
+     {
+      "Type": "forward",
+      "TargetGroupArn": {
+       "Ref": "TargetGroup"
+      }
+     }
+    ]
+   }
+  },
+  "OperationsDashboard": {
+   "Type": "AWS::CloudWatch::Dashboard",
+   "Properties": {
+    "DashboardName": {
+     "Fn::Sub": "${AWS::StackName}-ops"
+    },
+    "DashboardBody": {
+     "Fn::Sub": "{\"start\":\"-PT3H\",\"periodOverride\":\"inherit\",\"widgets\":[{\"type\":\"text\",\"x\":0,\"y\":0,\"width\":24,\"height\":2,\"properties\":{\"markdown\":\"### MyCloudVault  |  Sydney  \\u2022  Assessment operations\\nCapacity is sampled. For exact scaling events, run status. An empty error series does not establish zero failures.\"}},{\"type\":\"alarm\",\"x\":0,\"y\":2,\"width\":24,\"height\":4,\"properties\":{\"title\":\"Operational alarms\",\"sortBy\":\"stateUpdatedTimestamp\",\"alarms\":[\"${HealthAlarm.Arn}\",\"${CpuAlarm.Arn}\",\"${LoadBalancerErrorAlarm.Arn}\",\"${ErrorAlarm.Arn}\"]}},{\"type\":\"metric\",\"x\":0,\"y\":6,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Target health\",\"region\":\"${AWS::Region}\",\"period\":60,\"metrics\":[[\"AWS/ApplicationELB\",\"HealthyHostCount\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"Minimum\",\"label\":\"Healthy min\",\"color\":\"#14836C\"}],[\"AWS/ApplicationELB\",\"UnHealthyHostCount\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"Maximum\",\"label\":\"Unhealthy max\",\"color\":\"#CF503F\"}]],\"yAxis\":{\"left\":{\"min\":0}}}},{\"type\":\"metric\",\"x\":12,\"y\":6,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Scaling activity \\u2022 instance counts\",\"region\":\"${AWS::Region}\",\"period\":60,\"metrics\":[[\"AWS/AutoScaling\",\"GroupDesiredCapacity\",\"AutoScalingGroupName\",\"${Asg}\",{\"stat\":\"Average\",\"label\":\"Desired\",\"color\":\"#6454D6\"}],[\"AWS/AutoScaling\",\"GroupInServiceInstances\",\"AutoScalingGroupName\",\"${Asg}\",{\"stat\":\"Average\",\"label\":\"In service\",\"color\":\"#14836C\"}],[\"AWS/AutoScaling\",\"GroupPendingInstances\",\"AutoScalingGroupName\",\"${Asg}\",{\"stat\":\"Average\",\"label\":\"Pending\",\"color\":\"#2482C2\"}],[\"AWS/AutoScaling\",\"GroupTerminatingInstances\",\"AutoScalingGroupName\",\"${Asg}\",{\"stat\":\"Average\",\"label\":\"Terminating\",\"color\":\"#CF503F\"}]],\"yAxis\":{\"left\":{\"min\":0}}}},{\"type\":\"metric\",\"x\":0,\"y\":12,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Requests per target \\u2022 per minute\",\"region\":\"${AWS::Region}\",\"period\":60,\"metrics\":[[\"AWS/ApplicationELB\",\"RequestCountPerTarget\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"Sum\",\"label\":\"Per target\",\"color\":\"#6454D6\"}]],\"yAxis\":{\"left\":{\"min\":0}},\"annotations\":{\"horizontal\":[{\"value\":300,\"label\":\"Target 300\"}]}}},{\"type\":\"metric\",\"x\":12,\"y\":12,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"CPU utilisation \\u2022 five-minute mean\",\"region\":\"${AWS::Region}\",\"period\":300,\"metrics\":[[\"AWS/EC2\",\"CPUUtilization\",\"AutoScalingGroupName\",\"${Asg}\",{\"stat\":\"Average\",\"label\":\"Group CPU (%)\",\"color\":\"#2482C2\"}]],\"yAxis\":{\"left\":{\"min\":0}}}},{\"type\":\"metric\",\"x\":0,\"y\":18,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Target response time \\u2022 seconds\",\"region\":\"${AWS::Region}\",\"period\":60,\"metrics\":[[\"AWS/ApplicationELB\",\"TargetResponseTime\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"p50\",\"label\":\"p50\",\"color\":\"#2482C2\"}],[\"AWS/ApplicationELB\",\"TargetResponseTime\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"p95\",\"label\":\"p95\",\"color\":\"#6454D6\"}]],\"yAxis\":{\"left\":{\"min\":0}}}},{\"type\":\"metric\",\"x\":12,\"y\":18,\"width\":12,\"height\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Server errors \\u2022 per minute\",\"region\":\"${AWS::Region}\",\"period\":60,\"metrics\":[[\"AWS/ApplicationELB\",\"HTTPCode_ELB_5XX_Count\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",{\"stat\":\"Sum\",\"label\":\"Load balancer\",\"color\":\"#CF503F\"}],[\"AWS/ApplicationELB\",\"HTTPCode_Target_5XX_Count\",\"LoadBalancer\",\"${Alb.LoadBalancerFullName}\",\"TargetGroup\",\"${TargetGroup.TargetGroupFullName}\",{\"stat\":\"Sum\",\"label\":\"Targets\",\"color\":\"#6454D6\"}]],\"yAxis\":{\"left\":{\"min\":0}}}}]}"
+    }
+   }
+  }
+ },
+ "Outputs": {
+  "AlbDnsName": {
+   "Value": {
+    "Fn::GetAtt": [
+     "Alb",
+     "DNSName"
+    ]
+   }
+  },
+  "AsgName": {
+   "Value": {
+    "Ref": "Asg"
+   }
+  },
+  "TargetGroupArn": {
+   "Value": {
+    "Ref": "TargetGroup"
+   }
+  },
+  "RuntimeRoleArn": {
+   "Value": {
+    "Fn::GetAtt": [
+     "RuntimeRole",
+     "Arn"
+    ]
+   }
+  },
+  "OperationsDashboardName": {
+   "Value": {
+    "Ref": "OperationsDashboard"
+   }
+  }
+ },
+ "Conditions": {
+  "UseScaling": {
+   "Fn::Equals": [
+    {
+     "Ref": "CapacityMode"
+    },
+    "adaptive"
+   ]
+  }
+ }
+}

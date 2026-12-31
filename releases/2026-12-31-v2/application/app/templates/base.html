@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Documents{% endblock %} · MyCloudVault</title>
+<link rel="stylesheet" href="{{url_for('static',filename='vault.css')}}">
+<link rel="icon" href="{{url_for('static',filename='mark.svg')}}">
+<script src="{{url_for('static',filename='workspace.js')}}" defer></script>
+</head>
+{% macro token() %}<input type="hidden" name="csrf" value="{{csrf()}}">{% endmacro %}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="{{url_for('static',filename='icons.svg')}}#{{name}}"></use></svg>{% endmacro %}
+{% macro brand() %}<a class="brand" href="/"><img src="{{url_for('static',filename='mark.svg')}}" alt="">MyCloudVault</a>{% endmacro %}
+{% macro filetile(name,doc=none) %}{% set ext=name.rsplit('.',1)[-1]|lower %}{% set kind=preview_kind(name) %}
+<span class="file {{ext}} {{kind}}">{% if doc and kind=='image' %}<img draggable="false" class="thumb" loading="lazy" src="/files/{{doc.doc_id}}/{{doc.current_version}}/thumbnail" alt="">{% else %}<svg viewBox="0 0 32 34" aria-hidden="true"><path d="M6 2h13l7 7v22H6zM19 2v8h7"/>{% if ext in ['csv','xlsx','ods','tsv'] %}<path d="M10 14h12v10H10zM16 14v10M10 19h12"/>{% elif ext in ['pptx','odp'] %}<path d="M10 14h12v8H10zM16 22v4M12 26h8"/>{% elif kind in ['audio','video'] %}<path d="M13 13v10l8-5z"/>{% else %}<path d="M10 14h12M10 18h12M10 22h8"/>{% endif %}</svg>{% endif %}<b>{{ext|upper}}</b></span>{% endmacro %}
+{% macro uploadbox(m=none) %}
+<p class="hist-help">{% if m %}This will save version {{m.latest_version + 1}}. You can still download earlier versions.{% else %}A matching name creates a separate copy, such as Report (1).pdf. To keep the same document, open its version history and choose Upload new version.{% endif %}</p>
+<form class="upload" method="post" action="/upload" enctype="multipart/form-data">{{token()}}
+{% if m %}<input type="hidden" name="doc" value="{{m.doc_id}}"><input type="hidden" name="rev" value="{{m.revision}}">{% endif %}
+<label for="file">{{"Choose the next version" if m else "Drop files here or browse"}}</label>
+<input type="file" name="file" id="file" aria-describedby="upload-help file-issues" accept="{{accept_files}}" {% if not m %}multiple data-folder="{{folder|default('')}}"{% endif %} required>
+<p id="upload-help" class="sub">10 MiB per file · JSON up to 2 MiB{% if not m %} · Up to 8 files{% endif %}</p>
+<details class="types"><summary>Supported file types</summary>{% for title,group in file_groups.items() %}<p><strong>{{title}}</strong> {{group|join(", ")|upper}}</p>{% endfor %}<p>Use unprotected documents without macros or embedded objects.</p></details>
+{% if not m %}<p class="upload-target" data-current="{{trail[-1][1] if trail else 'Home'}}">Folder · {{trail[-1][1] if trail else 'Home'}}</p>{% endif %}
+<div class="file-issues" id="file-issues" tabindex="-1" role="alert" hidden></div>
+<div class="upload-meter" hidden><span class="spinner" aria-hidden="true"></span><span class="progress-note" role="status">Uploading…</span><progress aria-label="Upload progress" max="100"></progress></div>
+<div class="upload-status" role="status" aria-live="polite"></div>
+<button class="primary">{{ icon("upload") }}{{'Save new version' if m else 'Upload file'}}</button>
+</form>{% endmacro %}
+<body class="{% if request.endpoint=='dashboard' %}workspace-page{% endif %}">
+{% if g.user %}
+<header><div class="bar">{{brand()}}<a class="user" href="/account" aria-label="Account settings" title="Account settings"><span class="avatar">{{g.user.name[0]|upper}}</span><div>Account settings<small>@{{g.user.login}}</small></div></a>
+<form action="/logout" method="post">{{token()}}<button class="light">{{icon('out')}}Sign out</button></form></div></header>
+{% endif %}
+<main>
+{% for msg in get_flashed_messages() %}<div role="status" class="success">{{icon('tick')}}{{msg}}</div>{% endfor %}
+{% block body %}{% endblock %}
+</main>
+<footer>{{icon('lock')}}Private workspace <span>·</span> {{'On this device' if offline else 'Sydney'}}</footer>
+</body></html>

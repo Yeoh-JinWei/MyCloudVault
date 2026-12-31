@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}{{'Create account' if joining else 'Account settings'}}{% endblock %}
+{% block body %}
+<section class="panel enrol account-form">
+{% if joining %}{{brand()}}{% else %}<a class="link" href="/">← Back to documents</a>{% endif %}
+<h1>{{'Create account' if joining else 'Account settings'}}</h1>
+{% if joining %}
+<p class="sub">Choose a username your team can use to share files with you.</p>
+{% else %}
+<p class="sub">Signed in as <b>@{{g.user.login}}</b></p>
+<div class="usage"><strong>Upload allowance</strong>
+<progress max="{{allowance}}" value="{{used}}" aria-label="Upload allowance used"></progress>
+<small>{{'%.2f'|format(used)}} of {{allowance}} MiB · {{writes}} of {{write_limit}} uploads</small>
+<small>New uploads and versions count towards this limit, even if later deleted. A failed transfer may use allowance.</small></div>
+<h2>Change password</h2>
+{% endif %}
+{% if error %}<p class="alert" role="alert">{{error}}</p>{% endif %}
+<form action="{{'/join' if joining else '/account'}}" method="post">
+{{token()}}
+{% if joining %}
+<label for="login">Username</label>
+<input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="24" autofocus value="{{request.form.get('login','')[:24]}}">
+<small>3–24 characters. Start with a letter or number. Dots, hyphens and underscores are allowed.</small>
+{% else %}
+<input type="hidden" name="login" value="{{g.user.login}}" autocomplete="username">
+<label for="current">Current password</label><input id="current" type="password" name="current" autocomplete="current-password" maxlength="256" required>
+{% endif %}
+<label for="password">{{'Password' if joining else 'New password'}}</label>
+<input id="password" type="password" name="password" autocomplete="new-password" required minlength="15" maxlength="128">
+<small>Use 15–128 characters. A few unrelated words work well.</small>
+<label for="confirm">Confirm password</label>
+<input id="confirm" type="password" name="confirm" autocomplete="new-password" required minlength="15" maxlength="128">
+{% if joining %}<p class="sub">Demo workspace · Use sample files only. Each account has {{allowance}} MiB and {{write_limit}} uploads, including versions.</p>{% endif %}
+<button type="submit" class="primary">{{'Create account' if joining else 'Change password'}}</button>
+</form>
+{% if joining %}<a class="join-link" href="/login">Return to sign in</a>{% endif %}
+</section>
+{% endblock %}
